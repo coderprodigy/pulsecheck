@@ -1,40 +1,61 @@
-import streamlit as st
 import pandas as pd
-import numpy as np
-import time
-import pickle
+import streamlit as st
 
-st.title('Predict Heart Disease')
-st.text('Please enter the Following Info to know the result')
-model = pickle.load(open('logistic_regression.pkl','rb'))
-# st.write(str(model))
+import model as m
 
-age=st.text_input(label='Age',value="0")
+st.set_page_config(page_title="PulseCheck", page_icon="🫀", layout="wide")
 
-sex=st.selectbox('Gender',["Male","Female"])
-if(sex=="Male"):
-    sex="0"
-else:
-    sex="1"
-chest_pain=st.text_input(label='Chest_pain',value="0")
-trestbps=st.text_input(label='Resting blood Pressure',value="0")
-cholestrol=st.text_input(label='Serum in mg/dl',value="0")
-fbs=st.selectbox('is fasting blood sugar greater than 120 mg/dl',["0","1"])
-restecg=st.selectbox('Resting ECG results',["0","1","2"])
-thalach=st.text_input(label='Maximum Heart Rate Achieved',value="0")
 
-exang=st.selectbox('Excercise Induced Angina',["0","1"])
-oldpeak=st.text_input(label='ST Depression Induced by exercise relative to Rest',value="0")
-slope=st.selectbox('The slope of peak exercise ST segment',["0","1","2"])
-ca=st.selectbox('No of major vessels coloured',["0","1","2","3","4"])
-thal=st.selectbox('Thal',["0","1","2","3"])
+@st.cache_resource
+def trained_model():
+    X, y = m.load_data()
+    return m.build_model().fit(X, y)
 
-pred=model.predict([[int(age),int(sex),float(chest_pain),int(trestbps),int(cholestrol),int(fbs),int(restecg),int(thalach),int(exang),float(oldpeak),int(slope),int(ca),int(thal)]])
 
-if(st.button("Check the patient")):
-    with st.spinner("Predicting the Result"):
-        time.sleep(1)
-    if(pred==0):
-        st.header('Patient has a heart Problem')
+st.title("🫀 PulseCheck")
+st.caption(
+    "A machine learning demo trained on 302 patients from Cleveland. "
+    "It is a learning project, not medical advice."
+)
+
+form, result = st.columns([3, 2], gap="large")
+
+with form:
+    a, b, c = st.columns(3)
+    age = a.slider("Age", 29, 77, 54)
+    sex = b.selectbox("Sex", list(m.SEX))
+    pain = c.selectbox("Chest pain", list(m.CHEST_PAIN))
+
+    a, b, c = st.columns(3)
+    pressure = a.slider("Resting blood pressure", 94, 200, 130)
+    cholesterol = b.slider("Cholesterol, mg/dl", 126, 564, 240)
+    max_rate = c.slider("Highest heart rate in the test", 71, 202, 150)
+
+    a, b, c = st.columns(3)
+    sugar = a.toggle("High fasting sugar", help="Over 120 mg/dl")
+    angina = b.toggle("Pain in exercise", help="Chest pain brought on by exercise")
+    vessels = c.select_slider("Major vessels seen on the scan", [0, 1, 2, 3])
+
+    a, b, c = st.columns(3)
+    ecg = a.selectbox("Resting ECG", list(m.REST_ECG))
+    slope = b.selectbox("ST slope at peak exercise", list(m.SLOPE))
+    thal = c.selectbox("Thallium scan", list(m.THAL))
+    depression = st.slider("ST depression after exercise", 0.0, 6.2, 1.0, 0.1)
+
+patient = pd.DataFrame([{
+    "age": age, "sex": m.SEX[sex], "trestbps": pressure, "chol": cholesterol,
+    "fbs": int(sugar), "thalach": max_rate, "exang": int(angina),
+    "oldpeak": depression, "ca": vessels, "cp": m.CHEST_PAIN[pain],
+    "restecg": m.REST_ECG[ecg], "slope": m.SLOPE[slope], "thal": m.THAL[thal],
+}])
+chance = trained_model().predict_proba(patient)[0, 1]
+
+with result:
+    st.subheader("What the model sees")
+    st.metric("Looks like the heart disease patients", f"{chance:.0%}")
+    st.progress(float(chance))
+    if chance >= 0.5:
+        st.warning("Closer to the patients who had heart disease.")
     else:
-        st.header('Patient is Healthy')
+        st.success("Closer to the patients who did not have heart disease.")
+    st.caption("If you are worried about your heart, please talk to a doctor.")
